@@ -36,40 +36,58 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Generate Neon Icon & Splash assets
+      - name: Generate Neon Icon & Splash assets (pure Python PNG)
         run: |
           python3 - << 'PY'
-          import os
-          from PIL import Image, ImageDraw, ImageFilter
+          import os, struct, zlib, math
 
-          os.makedirs("assets", exist_ok=True)
+          def write_png(path, width, height, rgba_bytes):
+              def chunk(tag, data):
+                  crc = zlib.crc32(tag + data) & 0xffffffff
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
+              raw = bytearray()
+              stride = width * 4
+              for y in range(height):
+                  raw.append(0)
+                  start = y * stride
+                  raw.extend(rgba_bytes[start:start + stride])
+              ihdr = struct.pack("!IIBBBBB", width, height, 8, 6, 0, 0, 0)
+              idat = zlib.compress(bytes(raw), level=6)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              with open(path, "wb") as f:
+                  f.write(png)
 
-          size = 1024
-          icon = Image.new("RGBA", (size, size), (8, 12, 24, 255))
-          glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-          gdraw = ImageDraw.Draw(glow)
+          def render_neon_icon(size):
+              buf = bytearray(size * size * 4)
+              cx = cy = size / 2.0
+              ring_r = size * 0.34
+              ring_w = size * 0.045
+              for y in range(size):
+                  dy = y - cy
+                  for x in range(size):
+                      dx = x - cx
+                      # Base dark neon background
+                      r, g, b = 8, 12, 24
+                      # Diamond border glow
+                      manh = abs(dx) + abs(dy)
+                      target = ring_r * 1.28
+                      dist = abs(manh - target)
+                      if dist < ring_w * 2.2:
+                          glow = max(0.0, 1.0 - dist / (ring_w * 2.2))
+                          r = min(255, int(r + glow * 40))
+                          g = min(255, int(g + glow * 230))
+                          b = min(255, int(b + glow * 245))
+                      # Inner magenta bolt/core
+                      in_bolt = (abs(dx * 0.85 + dy * 0.45) < size * 0.08) and (abs(dy) < size * 0.22)
+                      if in_bolt:
+                          r, g, b = 255, 45, 149
+                      idx = (y * size + x) * 4
+                      buf[idx:idx+4] = bytes((r, g, b, 255))
+              return buf
 
-          cx, cy = size // 2, size // 2
-          ring = [(cx, 130), (size - 130, cy), (cx, size - 130), (130, cy)]
-          gdraw.polygon(ring, outline=(0, 245, 255, 255), width=28)
-          glow = glow.filter(ImageFilter.GaussianBlur(26))
-          icon = Image.alpha_composite(icon, glow)
-
-          draw = ImageDraw.Draw(icon)
-          draw.polygon(ring, outline=(0, 245, 255, 255), width=14)
-
-          bolt = [(555, 250), (350, 565), (520, 565), (465, 780), (685, 455), (515, 455)]
-          draw.polygon(bolt, fill=(255, 45, 149, 255))
-          icon.convert("RGB").save("assets/icon.png")
-
-          s = 2732
-          splash = Image.new("RGBA", (s, s), (6, 9, 19, 255))
-          scx, scy = s // 2, s // 2
-          badge = icon.resize((720, 720), Image.Resampling.LANCZOS)
-          splash.paste(badge, (scx - 360, scy - 420))
-          sdraw = ImageDraw.Draw(splash)
-          sdraw.rectangle([scx - 340, scy + 420, scx + 340, scy + 442], fill=(0, 245, 255, 255))
-          splash.convert("RGB").save("assets/splash.png")
+          icon_192 = render_neon_icon(192)
+          write_png("assets/icon.png", 192, 192, icon_192)
 
           res_root = "android/app/src/main/res"
           mipmaps = {
@@ -80,17 +98,28 @@ jobs:
               "mipmap-xxxhdpi": 192,
           }
           for folder, px in mipmaps.items():
-              out_dir = os.path.join(res_root, folder)
-              os.makedirs(out_dir, exist_ok=True)
-              resized = icon.resize((px, px), Image.Resampling.LANCZOS).convert("RGB")
+              img = render_neon_icon(px)
               for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
-                  resized.save(os.path.join(out_dir, name))
+                  write_png(os.path.join(res_root, folder, name), px, px, img)
 
-          splash_small = splash.resize((1080, 1920), Image.Resampling.LANCZOS).convert("RGB")
+          # Splash screen (dark neon + cyan bar)
+          sw, sh = 540, 960
+          sbuf = bytearray(sw * sh * 4)
+          icon_s = render_neon_icon(180)
+          ox, oy = (sw - 180) // 2, (sh - 180) // 2 - 40
+          for y in range(sh):
+              for x in range(sw):
+                  r, g, b = 6, 9, 19
+                  if ox <= x < ox + 180 and oy <= y < oy + 180:
+                      i = ((y - oy) * 180 + (x - ox)) * 4
+                      r, g, b = icon_s[i], icon_s[i+1], icon_s[i+2]
+                  if (oy + 220) <= y <= (oy + 232) and (sw // 2 - 110) <= x <= (sw // 2 + 110):
+                      r, g, b = 0, 245, 255
+                  idx = (y * sw + x) * 4
+                  sbuf[idx:idx+4] = bytes((r, g, b, 255))
+          write_png("assets/splash.png", sw, sh, sbuf)
           for folder in ("drawable", "drawable-port-xhdpi", "drawable-port-xxhdpi", "drawable-port-xxxhdpi"):
-              out_dir = os.path.join(res_root, folder)
-              os.makedirs(out_dir, exist_ok=True)
-              splash_small.save(os.path.join(out_dir, "splash.png"))
+              write_png(os.path.join(res_root, folder, "splash.png"), sw, sh, sbuf)
           PY
 
       - run: chmod +x android/gradlew
