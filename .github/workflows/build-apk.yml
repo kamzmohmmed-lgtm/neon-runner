@@ -36,6 +36,63 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Generate Neon Icon & Splash assets
+        run: |
+          python3 - << 'PY'
+          import os
+          from PIL import Image, ImageDraw, ImageFilter
+
+          os.makedirs("assets", exist_ok=True)
+
+          size = 1024
+          icon = Image.new("RGBA", (size, size), (8, 12, 24, 255))
+          glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+          gdraw = ImageDraw.Draw(glow)
+
+          cx, cy = size // 2, size // 2
+          ring = [(cx, 130), (size - 130, cy), (cx, size - 130), (130, cy)]
+          gdraw.polygon(ring, outline=(0, 245, 255, 255), width=28)
+          glow = glow.filter(ImageFilter.GaussianBlur(26))
+          icon = Image.alpha_composite(icon, glow)
+
+          draw = ImageDraw.Draw(icon)
+          draw.polygon(ring, outline=(0, 245, 255, 255), width=14)
+
+          bolt = [(555, 250), (350, 565), (520, 565), (465, 780), (685, 455), (515, 455)]
+          draw.polygon(bolt, fill=(255, 45, 149, 255))
+          icon.convert("RGB").save("assets/icon.png")
+
+          s = 2732
+          splash = Image.new("RGBA", (s, s), (6, 9, 19, 255))
+          scx, scy = s // 2, s // 2
+          badge = icon.resize((720, 720), Image.Resampling.LANCZOS)
+          splash.paste(badge, (scx - 360, scy - 420))
+          sdraw = ImageDraw.Draw(splash)
+          sdraw.rectangle([scx - 340, scy + 420, scx + 340, scy + 442], fill=(0, 245, 255, 255))
+          splash.convert("RGB").save("assets/splash.png")
+
+          res_root = "android/app/src/main/res"
+          mipmaps = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, px in mipmaps.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = icon.resize((px, px), Image.Resampling.LANCZOS).convert("RGB")
+              for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                  resized.save(os.path.join(out_dir, name))
+
+          splash_small = splash.resize((1080, 1920), Image.Resampling.LANCZOS).convert("RGB")
+          for folder in ("drawable", "drawable-port-xhdpi", "drawable-port-xxhdpi", "drawable-port-xxxhdpi"):
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              splash_small.save(os.path.join(out_dir, "splash.png"))
+          PY
+
       - run: chmod +x android/gradlew
 
       - working-directory: android
