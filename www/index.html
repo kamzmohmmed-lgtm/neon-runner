@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>عدّاء النيون برو | Neon Runner Pro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050712;
+            font-family: 'Cairo', sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass-panel {
+            background: rgba(12, 16, 36, 0.78);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), inset 0 0 24px rgba(0, 240, 255, 0.08);
+        }
+        .hud-pill {
+            background: rgba(8, 12, 28, 0.72);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .neon-text {
+            text-shadow: 0 0 14px var(--accent, #00f0ff), 0 0 32px var(--accent2, #7000ff);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent, #00f0ff) 0%, var(--accent2, #7000ff) 100%);
+            box-shadow: 0 10px 28px rgba(0, 240, 255, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 14px 36px rgba(0, 240, 255, 0.52), inset 0 2px 0 rgba(255, 255, 255, 0.6);
+        }
+        .btn-primary:active {
+            transform: translateY(1px) scale(0.97);
+        }
+        .btn-glass {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: all 0.15s ease;
+        }
+        .btn-glass:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+        .btn-glass:active {
+            transform: scale(0.96);
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 10px;
+        }
+        #flashOverlay {
+            position: absolute;
+            inset: 0;
+            background: #ffffff;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 25;
+            transition: opacity 0.25s ease-out;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-7px); }
+        }
+        .animate-float {
+            animation: float 3.2s ease-in-out infinite;
+        }
+        .toggle-track {
+            width: 50px;
+            height: 28px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 999px;
+            position: relative;
+            transition: background 0.2s;
+            cursor: pointer;
+        }
+        .toggle-track.active {
+            background: linear-gradient(135deg, #00f0ff, #7000ff);
+        }
+        .toggle-thumb {
+            width: 22px;
+            height: 22px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            transition: transform 0.2s;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        }
+        .toggle-track.active .toggle-thumb {
+            transform: translateX(-22px);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container" style="--accent: #00f0ff; --accent2: #7000ff;">
+    <canvas id="gameCanvas"></canvas>
+    <div id="flashOverlay"></div>
+
+    <div id="hud" class="hidden absolute top-0 left-0 right-0 p-3 sm:p-4 flex flex-col gap-2 pointer-events-none z-20">
+        <div class="flex justify-between items-start gap-2">
+            <div class="flex items-center gap-2">
+                <div class="hud-pill rounded-2xl px-3.5 py-1.5 flex items-center gap-2 text-white">
+                    <span class="text-cyan-400 text-base">★</span>
+                    <div>
+                        <div class="text-[9px] text-white/60 leading-none">النقاط</div>
+                        <div id="scoreDisplay" class="text-lg font-black leading-tight">0</div>
+                    </div>
+                </div>
+                <div class="hud-pill rounded-2xl px-3.5 py-1.5 flex items-center gap-2 text-white">
+                    <span class="text-yellow-400 text-base">●</span>
+                    <div>
+                        <div class="text-[9px] text-yellow-200/70 leading-none">العملات</div>
+                        <div id="coinsDisplay" class="text-lg font-black text-yellow-300 leading-tight">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap justify-center">
+                <div id="shieldBadge" class="hidden hud-pill rounded-full px-2.5 py-1 items-center gap-1 border-cyan-400/60 text-cyan-300 text-xs font-bold">
+                    <span>🛡️</span><span id="shieldTimer">0ث</span>
+                </div>
+                <div id="magnetBadge" class="hidden hud-pill rounded-full px-2.5 py-1 items-center gap-1 border-fuchsia-400/60 text-fuchsia-300 text-xs font-bold">
+                    <span>🧲</span><span id="magnetTimer">0ث</span>
+                </div>
+                <div id="doubleBadge" class="hidden hud-pill rounded-full px-2.5 py-1 items-center gap-1 border-amber-400/60 text-amber-300 text-xs font-bold">
+                    <span>2×</span><span id="doubleTimer">0ث</span>
+                </div>
+            </div>
+
+            <button id="pauseBtn" class="pointer-events-auto hud-pill w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-white hover:bg-white/15 active:scale-95 transition">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                    <rect x="6" y="4" width="4" height="16" rx="1.5"></rect>
+                    <rect x="14" y="4" width="4" height="16" rx="1.5"></rect>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div id="homeScreen" class="absolute inset-0 flex flex-col items-center justify-between p-4 sm:p-6 z-30">
+        <div class="w-full max-w-lg flex justify-between items-center">
+            <div class="hud-pill rounded-2xl px-4 py-2 flex items-center gap-2 text-white">
+                <span class="text-yellow-400 text-lg">●</span>
+                <span id="homeCoins" class="font-black text-yellow-300 text-lg">0</span>
+            </div>
+            <div class="hud-pill rounded-2xl px-4 py-2 flex items-center gap-2 text-white">
+                <span class="text-cyan-400 text-sm">أعلى نتيجة:</span>
+                <span id="homeHighScore" class="font-black text-white text-lg">0</span>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-3xl p-7 sm:p-9 w-full max-w-md text-center animate-float my-auto">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl mb-4 shadow-lg" style="background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 30px var(--accent);">
+                <svg class="w-11 h-11 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                </svg>
+            </div>
+            <div class="text-xs font-bold tracking-widest text-cyan-300/90 mb-1">NEON RUNNER PRO</div>
+            <h1 class="text-4xl sm:text-5xl font-black text-white neon-text mb-2">عدّاء النيون</h1>
+            <p class="text-white/70 text-sm mb-6">إيقاع سريع، 4 عوالم نيون، متجر شخصيات وموسيقى متفاعلة</p>
+
+            <button id="playQuickBtn" class="btn-primary w-full py-4 rounded-2xl text-white text-xl font-black tracking-wide mb-3 flex items-center justify-center gap-2">
+                <span>▶</span>
+                <span>ابدأ اللعب</span>
+            </button>
+
+            <div class="grid grid-cols-3 gap-2.5">
+                <button id="openLevelsBtn" class="btn-glass py-3 rounded-2xl text-white font-bold text-sm flex flex-col items-center gap-1">
+                    <span class="text-lg">🗺️</span>
+                    <span>المراحل</span>
+                </button>
+                <button id="openShopBtn" class="btn-glass py-3 rounded-2xl text-white font-bold text-sm flex flex-col items-center gap-1">
+                    <span class="text-lg">🛒</span>
+                    <span>المتجر</span>
+                </button>
+                <button id="openSettingsBtn" class="btn-glass py-3 rounded-2xl text-white font-bold text-sm flex flex-col items-center gap-1">
+                    <span class="text-lg">⚙️</span>
+                    <span>الإعدادات</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="text-white/45 text-xs">اضغط في أي مكان للقفز • يمكنك القفز مرتين</div>
+    </div>
+
+    <div id="levelsScreen" class="hidden absolute inset-0 bg-black/55 backdrop-blur-md flex items-center justify-center p-4 z-30">
+        <div class="glass-panel rounded-3xl p-5 sm:p-7 w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-black text-white neon-text">اختر المرحلة</h2>
+                <button data-close="levelsScreen" class="btn-glass w-9 h-9 rounded-xl text-white font-bold">✕</button>
+            </div>
+            <div id="levelsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+    </div>
+
+    <div id="shopScreen" class="hidden absolute inset-0 bg-black/55 backdrop-blur-md flex items-center justify-center p-4 z-30">
+        <div class="glass-panel rounded-3xl p-5 sm:p-7 w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center mb-3">
+                <div>
+                    <h2 class="text-2xl font-black text-white neon-text">المتجر</h2>
+                    <div class="text-xs text-yellow-300 font-bold">رصيدك: <span id="shopCoins">0</span> ●</div>
+                </div>
+                <button data-close="shopScreen" class="btn-glass w-9 h-9 rounded-xl text-white font-bold">✕</button>
+            </div>
+            <div class="flex gap-2 mb-4">
+                <button id="tabSkins" class="flex-1 py-2.5 rounded-xl font-bold text-sm btn-primary text-white">الشخصيات</button>
+                <button id="tabTrails" class="flex-1 py-2.5 rounded-xl font-bold text-sm btn-glass text-white/80">آثار الحركة</button>
+            </div>
+            <div id="shopItems" class="grid grid-cols-2 gap-3 overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+    </div>
+
+    <div id="settingsScreen" class="hidden absolute inset-0 bg-black/55 backdrop-blur-md flex items-center justify-center p-4 z-30">
+        <div class="glass-panel rounded-3xl p-6 w-full max-w-sm">
+            <div class="flex justify-between items-center mb-5">
+                <h2 class="text-2xl font-black text-white neon-text">الإعدادات</h2>
+                <button data-close="settingsScreen" class="btn-glass w-9 h-9 rounded-xl text-white font-bold">✕</button>
+            </div>
+            <div class="flex flex-col gap-4">
+                <div class="flex justify-between items-center bg-white/5 rounded-2xl p-3.5 border border-white/10">
+                    <div>
+                        <div class="text-white font-bold">الموسيقى التلقائية</div>
+                        <div class="text-xs text-white/50">إيقاع Synthwave متفاعل</div>
+                    </div>
+                    <div id="toggleMusic" class="toggle-track active"><div class="toggle-thumb"></div></div>
+                </div>
+                <div class="flex justify-between items-center bg-white/5 rounded-2xl p-3.5 border border-white/10">
+                    <div>
+                        <div class="text-white font-bold">المؤثرات الصوتية</div>
+                        <div class="text-xs text-white/50">القفز، العملات، الانفجار</div>
+                    </div>
+                    <div id="toggleSfx" class="toggle-track active"><div class="toggle-thumb"></div></div>
+                </div>
+                <button id="resetDataBtn" class="btn-glass text-rose-400 border-rose-500/30 py-3 rounded-2xl text-sm font-bold mt-2">
+                    إعادة ضبط التقدم والبيانات
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pauseScreen" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="glass-panel rounded-3xl p-7 w-full max-w-xs text-center">
+            <h2 class="text-3xl font-black text-white neon-text mb-5">إيقاف مؤقت</h2>
+            <div class="flex justify-center gap-3 mb-5">
+                <button id="pauseMusicBtn" class="btn-glass px-3.5 py-2 rounded-xl text-xs font-bold text-white">🎵 الموسيقى: تشغيل</button>
+                <button id="pauseSfxBtn" class="btn-glass px-3.5 py-2 rounded-xl text-xs font-bold text-white">🔊 الصوت: تشغيل</button>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <button id="resumeBtn" class="btn-primary w-full py-3.5 rounded-2xl text-white text-lg font-bold">استكمال</button>
+                <button id="restartFromPauseBtn" class="btn-glass w-full py-3 rounded-2xl text-white font-bold">إعادة المحاولة</button>
+                <button id="homeFromPauseBtn" class="btn-glass w-full py-3 rounded-2xl text-white/80 font-bold">القائمة الرئيسية</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultScreen" class="hidden absolute inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="glass-panel rounded-3xl p-7 w-full max-w-md text-center">
+            <div id="resultSubtitle" class="text-sm font-bold tracking-wider mb-1 text-rose-400">حظاً أوفر</div>
+            <h2 id="resultTitle" class="text-4xl font-black text-white neon-text mb-5">انتهت اللعبة</h2>
+
+            <div class="grid grid-cols-3 gap-2.5 mb-5">
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[11px] text-white/60">النتيجة</div>
+                    <div id="finalScore" class="text-2xl font-black text-white">0</div>
+                </div>
+                <div class="bg-white/5 border border-yellow-400/30 rounded-2xl p-3">
+                    <div class="text-[11px] text-yellow-200/80">أعلى نتيجة</div>
+                    <div id="finalHighScore" class="text-2xl font-black text-yellow-300">0</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[11px] text-amber-200/80">العملات</div>
+                    <div id="finalCoins" class="text-2xl font-black text-amber-400">0</div>
+                </div>
+            </div>
+
+            <div id="rewardBadge" class="hidden mb-5 inline-block bg-gradient-to-r from-emerald-400 to-cyan-500 text-slate-950 text-xs font-black px-4 py-1.5 rounded-full">
+                🎉 مكافأة الفوز: +100 عملة ذهبية!
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button id="resultPrimaryBtn" class="btn-primary w-full py-4 rounded-2xl text-white text-xl font-black">إعادة اللعب</button>
+                <button id="resultHomeBtn" class="btn-glass w-full py-3 rounded-2xl text-white/85 font-bold">القائمة الرئيسية</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const LEVELS = [
+        { id: 0, name: 'المدينة النيون', en: 'Neon City', goalDist: 7200, baseSpeed: 420, maxSpeed: 650, bpm: 124, scale: [220, 261.6, 329.6, 392, 440], bass: [55, 55, 65.4, 73.4], skyTop: '#06081a', skyMid: '#180f3c', skyBot: '#2e1158', groundTop: '#100c28', groundBot: '#04050e', accent: '#00f0ff', accent2: '#9333ea', obstacle: '#ff2a85', obstacleRate: 1.38, reward: 100 },
+        { id: 1, name: 'البركان المتوهج', en: 'Inferno Core', goalDist: 9200, baseSpeed: 475, maxSpeed: 740, bpm: 136, scale: [246.9, 293.7, 369.9, 440, 493.9], bass: [61.7, 61.7, 73.4, 82.4], skyTop: '#160404', skyMid: '#3b0b08', skyBot: '#6e1b0a', groundTop: '#240705', groundBot: '#0a0202', accent: '#ff6b00', accent2: '#ff0055', obstacle: '#ffe600', obstacleRate: 1.22, reward: 160 },
+        { id: 2, name: 'القطب الجليدي', en: 'Cyber Frost', goalDist: 11200, baseSpeed: 515, maxSpeed: 810, bpm: 132, scale: [261.6, 311.1, 392, 466.2, 523.3], bass: [65.4, 58.3, 51.9, 49], skyTop: '#03131e', skyMid: '#0a2d47', skyBot: '#134e6f', groundTop: '#092236', groundBot: '#020b14', accent: '#7dd3fc', accent2: '#ffffff', obstacle: '#f43f5e', obstacleRate: 1.1, reward: 220 },
+        { id: 3, name: 'الفضاء المظلم', en: 'Quantum Void', goalDist: 13200, baseSpeed: 555, maxSpeed: 900, bpm: 148, scale: [293.7, 349.2, 440, 523.3, 587.3], bass: [73.4, 73.4, 87.3, 65.4], skyTop: '#040d07', skyMid: '#082414', skyBot: '#10381e', groundTop: '#071a0e', groundBot: '#020804', accent: '#00ff88', accent2: '#ffe600', obstacle: '#ff00aa', obstacleRate: 0.98, reward: 320 },
+        { id: 4, name: 'الوضع اللانهائي', en: 'Endless Mode', goalDist: Infinity, baseSpeed: 445, maxSpeed: 960, bpm: 140, scale: [220, 261.6, 329.6, 440, 523.3], bass: [55, 65.4, 73.4, 82.4], skyTop: '#07061a', skyMid: '#1f0b45', skyBot: '#3a0ca3', groundTop: '#12082e', groundBot: '#050212', accent: '#00f0ff', accent2: '#ff2a85', obstacle: '#ffbe0b', obstacleRate: 1.25, reward: 0 }
+    ];
+    const SKINS = [
+        { id: 'cube', name: 'المكعب النيون', icon: '◼', price: 0, color1: '#00f0ff', color2: '#9333ea' },
+        { id: 'triangle', name: 'المثلث السريع', icon: '▲', price: 80, color1: '#ff6b00', color2: '#ff0055' },
+        { id: 'star', name: 'النجم المتوهج', icon: '★', price: 150, color1: '#ffe600', color2: '#ff8800' },
+        { id: 'ship', name: 'الطائرة المستقبلية', icon: '✈', price: 240, color1: '#00ff88', color2: '#00b4d8' },
+        { id: 'hex', name: 'الدرع السداسي', icon: '⬡', price: 320, color1: '#e879f9', color2: '#6366f1' }
+    ];
+    const TRAILS = [
+        { id: 'neon', name: 'خط نيون', icon: '✨', price: 0, colors: ['#00f0ff', '#7000ff'] },
+        { id: 'fire', name: 'شرارات نار', icon: '🔥', price: 90, colors: ['#ffbe0b', '#fb5607', '#ff006e'] },
+        { id: 'stars', name: 'نجوم متطايرة', icon: '🌟', price: 160, colors: ['#ffffff', '#fde047', '#38bdf8'] },
+        { id: 'rainbow', name: 'قوس قزح', icon: '🌈', price: 250, colors: ['#ff0055', '#ff9900', '#ffee00', '#00ff88', '#00d2ff', '#a855f7'] }
+    ];
+    const SAVE_KEY = 'neon_runner_pro_save_v1';
+    const defaultSave = { coins: 50, highScore: 0, unlockedLevel: 0, selectedLevel: 0, ownedSkins: ['cube'], equippedSkin: 'cube', ownedTrails: ['neon'], equippedTrail: 'neon', musicOn: true, sfxOn: true };
+    let save = Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+    function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+    let audioCtx = null, musicTimer = null, beatStep = 0, beatPulse = 0, moveMood = 0;
+    function initAudio() { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); }
+    function playSFX(type) {
+        if (!save.sfxOn || !audioCtx) return;
+        const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'click') { osc.type = 'sine'; osc.frequency.setValueAtTime(620, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.05); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06); osc.start(now); osc.stop(now + 0.06); }
+        else if (type === 'jump' || type === 'doubleJump') { osc.type = type === 'jump' ? 'sine' : 'triangle'; osc.frequency.setValueAtTime(type === 'jump' ? 260 : 440, now); osc.frequency.exponentialRampToValueAtTime(type === 'jump' ? 660 : 980, now + 0.13); gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15); osc.start(now); osc.stop(now + 0.15); }
+        else if (type === 'pad') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(320, now); osc.frequency.exponentialRampToValueAtTime(1180, now + 0.22); gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24); osc.start(now); osc.stop(now + 0.24); }
+        else if (type === 'coin') { osc.type = 'sine'; osc.frequency.setValueAtTime(980, now); osc.frequency.setValueAtTime(1320, now + 0.05); gain.gain.setValueAtTime(0.11, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15); osc.start(now); osc.stop(now + 0.15); }
+        else if (type === 'powerup') { osc.type = 'triangle'; osc.frequency.setValueAtTime(440, now); osc.frequency.exponentialRampToValueAtTime(1046, now + 0.25); gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28); osc.start(now); osc.stop(now + 0.28); }
+        else if (type === 'shieldBreak') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(110, now + 0.22); gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24); osc.start(now); osc.stop(now + 0.24); }
+        else if (type === 'crash') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(190, now); osc.frequency.exponentialRampToValueAtTime(42, now + 0.45); gain.gain.setValueAtTime(0.24, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48); osc.start(now); osc.stop(now + 0.48); }
+        else if (type === 'win') { [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(freq, now + idx * 0.11); g.gain.setValueAtTime(0.15, now + idx * 0.11); g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.35); o.connect(g); g.connect(audioCtx.destination); o.start(now + idx * 0.11); o.stop(now + idx * 0.11 + 0.36); }); }
+    }
+    function startMusic() {
+        stopMusic(); if (!save.musicOn || !audioCtx) return;
+        const lvl = getCurrentLevel(), stepMs = (60 / lvl.bpm) * 1000 * 0.5; beatStep = 0;
+        musicTimer = setInterval(() => {
+            if (!save.musicOn || gameState !== 'playing' || !audioCtx) return;
+            const now = audioCtx.currentTime, inAir = !player.grounded, shift = (moveMood + Math.floor(distance / 2200)) % 4;
+            if (beatStep % 2 === 0) { beatPulse = 1; const k = audioCtx.createOscillator(), kg = audioCtx.createGain(); k.type = 'sine'; k.frequency.setValueAtTime(135 + shift * 8, now); k.frequency.exponentialRampToValueAtTime(36, now + 0.12); kg.gain.setValueAtTime(0.18, now); kg.gain.exponentialRampToValueAtTime(0.001, now + 0.14); k.connect(kg); kg.connect(audioCtx.destination); k.start(now); k.stop(now + 0.15); }
+            const bassFreq = lvl.bass[Math.floor(beatStep / 2) % lvl.bass.length] * (1 + shift * 0.04), b = audioCtx.createOscillator(), bg = audioCtx.createGain();
+            b.type = inAir ? 'sawtooth' : 'triangle'; b.frequency.setValueAtTime(bassFreq, now); bg.gain.setValueAtTime(0.05, now); bg.gain.exponentialRampToValueAtTime(0.001, now + 0.16); b.connect(bg); bg.connect(audioCtx.destination); b.start(now); b.stop(now + 0.17);
+            if (beatStep % 2 === 1 || inAir) { const note = lvl.scale[(beatStep + shift) % lvl.scale.length] * (inAir ? 1.25 : 1), s = audioCtx.createOscillator(), sg = audioCtx.createGain(); s.type = 'triangle'; s.frequency.setValueAtTime(note, now); sg.gain.setValueAtTime(0.045, now); sg.gain.exponentialRampToValueAtTime(0.001, now + 0.13); s.connect(sg); sg.connect(audioCtx.destination); s.start(now); s.stop(now + 0.14); }
+            beatStep++;
+        }, stepMs);
+    }
+    function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
+    const container = document.getElementById('game-container'), canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d'), flashOverlay = document.getElementById('flashOverlay');
+    const screens = { home: document.getElementById('homeScreen'), levels: document.getElementById('levelsScreen'), shop: document.getElementById('shopScreen'), settings: document.getElementById('settingsScreen'), pause: document.getElementById('pauseScreen'), result: document.getElementById('resultScreen') };
+    const hud = document.getElementById('hud'), scoreDisplay = document.getElementById('scoreDisplay'), coinsDisplay = document.getElementById('coinsDisplay'), homeCoins = document.getElementById('homeCoins'), homeHighScore = document.getElementById('homeHighScore'), shopCoins = document.getElementById('shopCoins');
+    const shieldBadge = document.getElementById('shieldBadge'), shieldTimer = document.getElementById('shieldTimer'), magnetBadge = document.getElementById('magnetBadge'), magnetTimer = document.getElementById('magnetTimer'), doubleBadge = document.getElementById('doubleBadge'), doubleTimer = document.getElementById('doubleTimer');
+    let W = 0, H = 0, groundY = 0, gameState = 'menu', currentShopTab = 'skins', lastTime = 0, score = 0, runCoins = 0, distance = 0, speed = 420, screenShake = 0, hitstop = 0;
+    const player = { x: 110, y: 0, w: 44, h: 44, vy: 0, gravity: 2250, jumpForce: -790, jumpsLeft: 2, grounded: true, rotation: 0, shieldTime: 0, magnetTime: 0, doubleTime: 0, trail: [] };
+    let obstacles = [], pads = [], rings = [], coinItems = [], powerups = [], particles = [], stars = [], buildingsFar = [], buildingsNear = [], gridOffset = 0, obstacleTimer = 0, coinTimer = 0, powerupTimer = 0;
+    function getCurrentLevel() { return LEVELS[save.selectedLevel] || LEVELS[0]; }
+    function applyThemeCSS() { const lvl = getCurrentLevel(); container.style.setProperty('--accent', lvl.accent); container.style.setProperty('--accent2', lvl.accent2); }
+    function flashScreen() { flashOverlay.style.opacity = '0.75'; setTimeout(() => { flashOverlay.style.opacity = '0'; }, 80); }
+    function refreshCurrencyUI() { homeCoins.textContent = save.coins; homeHighScore.textContent = save.highScore; shopCoins.textContent = save.coins; }
+    function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; const portrait = H > W; groundY = Math.floor(H * (portrait ? 0.74 : 0.78)); player.w = player.h = portrait ? Math.min(44, Math.max(34, W * 0.09)) : 44; player.x = portrait ? Math.max(42, W * 0.16) : Math.min(Math.max(W * 0.16, 56), 140); if (player.grounded || player.y > groundY - player.h) player.y = groundY - player.h; initParallax(); }
+    function initParallax() { stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * (groundY - 30), r: Math.random() * 1.8 + 0.5, alpha: Math.random() * 0.7 + 0.3, speed: Math.random() * 22 + 8 })); buildingsFar = []; for (let bx = 0; bx < W + 220;) { const bw = 55 + Math.random() * 85; buildingsFar.push({ x: bx, w: bw, h: 80 + Math.random() * 180 }); bx += bw + 14; } buildingsNear = []; for (let bx = 0; bx < W + 260;) { const bw = 68 + Math.random() * 90; buildingsNear.push({ x: bx, w: bw, h: 55 + Math.random() * 120 }); bx += bw + 28; } }
+    window.addEventListener('resize', resize); resize(); applyThemeCSS(); refreshCurrencyUI();
+    function renderLevelsMenu() { const list = document.getElementById('levelsList'); list.innerHTML = ''; LEVELS.forEach((lvl, idx) => { const isEndless = lvl.goalDist === Infinity, unlocked = isEndless || idx <= save.unlockedLevel, selected = idx === save.selectedLevel, card = document.createElement('button'); card.className = `text-right p-4 rounded-2xl border transition relative overflow-hidden ${selected ? 'border-cyan-300 bg-white/15' : unlocked ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-white/10 bg-black/30 opacity-60 cursor-not-allowed'}`; card.style.boxShadow = selected ? `0 0 18px ${lvl.accent}55` : 'none'; card.innerHTML = `<div class="flex justify-between items-center mb-1"><span class="text-xs font-bold px-2 py-0.5 rounded-full text-slate-950" style="background:${lvl.accent}">${isEndless ? '∞' : 'مرحلة ' + (idx + 1)}</span><span class="text-sm">${unlocked ? (selected ? '✅ مفعّل' : 'متاح') : '🔒 مقفل'}</span></div><div class="text-lg font-black text-white">${lvl.name}</div><div class="text-xs text-white/60">${lvl.en} • ${isEndless ? 'سرعة متصاعدة' : 'مكافأة ' + lvl.reward + ' ●'}</div>`; if (unlocked) card.addEventListener('click', () => { initAudio(); playSFX('click'); save.selectedLevel = idx; persist(); applyThemeCSS(); screens.levels.classList.add('hidden'); startGame(); }); list.appendChild(card); }); }
+    function renderShop() { const grid = document.getElementById('shopItems'); grid.innerHTML = ''; shopCoins.textContent = save.coins; const items = currentShopTab === 'skins' ? SKINS : TRAILS, ownedList = currentShopTab === 'skins' ? save.ownedSkins : save.ownedTrails, equippedId = currentShopTab === 'skins' ? save.equippedSkin : save.equippedTrail; items.forEach(item => { const owned = ownedList.includes(item.id), equipped = item.id === equippedId, el = document.createElement('div'); el.className = `p-3.5 rounded-2xl border text-center flex flex-col items-center gap-2 ${equipped ? 'border-cyan-400 bg-cyan-400/15' : 'border-white/15 bg-white/5'}`; el.innerHTML = `<div class="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl shadow-inner" style="background: linear-gradient(135deg, ${item.color1 || item.colors[0]}, ${item.color2 || item.colors[1]});">${item.icon}</div><div class="text-white font-bold text-sm">${item.name}</div><button class="w-full py-2 rounded-xl text-xs font-black transition ${equipped ? 'bg-cyan-400/30 text-cyan-200' : owned ? 'btn-glass text-white' : 'btn-primary text-white'}">${equipped ? 'مُفعّل ✓' : owned ? 'استخدام' : item.price + ' ● شراء'}</button>`; el.querySelector('button').addEventListener('click', () => { initAudio(); if (equipped) return; if (owned) { if (currentShopTab === 'skins') save.equippedSkin = item.id; else save.equippedTrail = item.id; playSFX('click'); persist(); renderShop(); } else if (save.coins >= item.price) { save.coins -= item.price; ownedList.push(item.id); if (currentShopTab === 'skins') save.equippedSkin = item.id; else save.equippedTrail = item.id; playSFX('powerup'); persist(); refreshCurrencyUI(); renderShop(); } else playSFX('shieldBreak'); }); grid.appendChild(el); }); }
+    function spawnParticles(x, y, color, count = 12, speedScale = 1) { for (let i = 0; i < count; i++) { const angle = Math.random() * Math.PI * 2, spd = (80 + Math.random() * 230) * speedScale; particles.push({ x, y, vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd - 45, life: 0.35 + Math.random() * 0.35, maxLife: 0.7, size: 2.5 + Math.random() * 4, color }); } }
+    function updatePowerupHUD() { shieldBadge.classList.toggle('hidden', player.shieldTime <= 0); shieldBadge.classList.toggle('flex', player.shieldTime > 0); if (player.shieldTime > 0) shieldTimer.textContent = Math.ceil(player.shieldTime) + 'ث'; magnetBadge.classList.toggle('hidden', player.magnetTime <= 0); magnetBadge.classList.toggle('flex', player.magnetTime > 0); if (player.magnetTime > 0) magnetTimer.textContent = Math.ceil(player.magnetTime) + 'ث'; doubleBadge.classList.toggle('hidden', player.doubleTime <= 0); doubleBadge.classList.toggle('flex', player.doubleTime > 0); if (player.doubleTime > 0) doubleTimer.textContent = Math.ceil(player.doubleTime) + 'ث'; }
+    function startGame() { initAudio(); applyThemeCSS(); const lvl = getCurrentLevel(); score = 0; runCoins = 0; distance = 0; speed = lvl.baseSpeed; screenShake = 0; hitstop = 0; moveMood = 0; player.y = groundY - player.h; player.vy = 0; player.grounded = true; player.jumpsLeft = 2; player.rotation = 0; player.shieldTime = 0; player.magnetTime = 0; player.doubleTime = 0; player.trail = []; obstacles = []; pads = []; rings = []; coinItems = []; powerups = []; particles = []; obstacleTimer = 1.05; coinTimer = 0.7; powerupTimer = 7; scoreDisplay.textContent = '0'; coinsDisplay.textContent = '0'; updatePowerupHUD(); Object.values(screens).forEach(s => s.classList.add('hidden')); hud.classList.remove('hidden'); gameState = 'playing'; lastTime = performance.now(); startMusic(); }
+    function finishGame(won) { stopMusic(); gameState = won ? 'win' : 'gameover'; const lvl = getCurrentLevel(), finalScoreNum = Math.floor(score); flashScreen(); screenShake = won ? 10 : 20; playSFX(won ? 'win' : 'crash'); save.coins += runCoins; if (finalScoreNum > save.highScore) save.highScore = finalScoreNum; const rewardBadge = document.getElementById('rewardBadge'); if (won && lvl.goalDist !== Infinity) { save.coins += lvl.reward; if (save.selectedLevel >= save.unlockedLevel && save.selectedLevel < 3) save.unlockedLevel = save.selectedLevel + 1; rewardBadge.textContent = `🎉 مكافأة الفوز: +${lvl.reward} عملة ذهبية!`; rewardBadge.classList.remove('hidden'); document.getElementById('resultSubtitle').textContent = 'أداء أسطوري!'; document.getElementById('resultSubtitle').className = 'text-sm font-bold tracking-wider mb-1 text-emerald-400'; document.getElementById('resultTitle').textContent = 'اكتملت المرحلة!'; document.getElementById('resultPrimaryBtn').textContent = save.selectedLevel < 3 ? 'المرحلة التالية ▶' : 'إعادة اللعب'; } else { rewardBadge.classList.add('hidden'); document.getElementById('resultSubtitle').textContent = 'حظاً أوفر'; document.getElementById('resultSubtitle').className = 'text-sm font-bold tracking-wider mb-1 text-rose-400'; document.getElementById('resultTitle').textContent = 'انتهت اللعبة'; document.getElementById('resultPrimaryBtn').textContent = 'إعادة المحاولة'; } persist(); refreshCurrencyUI(); document.getElementById('finalScore').textContent = finalScoreNum; document.getElementById('finalHighScore').textContent = save.highScore; document.getElementById('finalCoins').textContent = runCoins; hud.classList.add('hidden'); screens.result.classList.remove('hidden'); }
+    function jump() { if (gameState !== 'playing') return; initAudio(); if (player.jumpsLeft > 0) { const isFirst = player.jumpsLeft === 2; player.vy = isFirst ? player.jumpForce : player.jumpForce * 0.92; player.grounded = false; player.jumpsLeft--; moveMood = (moveMood + 1) % 4; playSFX(isFirst ? 'jump' : 'doubleJump'); spawnParticles(player.x + player.w / 2, player.y + player.h, getCurrentLevel().accent, 10, 0.8); } }
+    function togglePause() { if (gameState === 'playing') { gameState = 'paused'; stopMusic(); updatePauseAudioLabels(); screens.pause.classList.remove('hidden'); } else if (gameState === 'paused') { gameState = 'playing'; screens.pause.classList.add('hidden'); lastTime = performance.now(); startMusic(); } }
+    function updatePauseAudioLabels() { document.getElementById('pauseMusicBtn').textContent = `🎵 الموسيقى: ${save.musicOn ? 'تشغيل' : 'كتم'}`; document.getElementById('pauseSfxBtn').textContent = `🔊 الصوت: ${save.sfxOn ? 'تشغيل' : 'كتم'}`; document.getElementById('toggleMusic').classList.toggle('active', save.musicOn); document.getElementById('toggleSfx').classList.toggle('active', save.sfxOn); }
+    function spawnObstacle() { const lvl = getCurrentLevel(), r = Math.random(); if (r < 0.18) pads.push({ x: W + 40, y: groundY - 16, w: 40, h: 16 }); else if (r < 0.34) rings.push({ x: W + 70, y: groundY - 125, r: 26, used: false }); else if (r < 0.68) { const h = 42 + Math.random() * 26; obstacles.push({ kind: 'spike', x: W + 40, y: groundY - h, w: 38, h }); } else { const h = 56 + Math.random() * 32; obstacles.push({ kind: 'barrier', x: W + 40, y: groundY - h, w: 28, h }); } }
+    function spawnCoins() { const count = 3 + Math.floor(Math.random() * 4), arc = Math.random() > 0.4, startY = groundY - (arc ? 100 : 42 + Math.random() * 70); for (let i = 0; i < count; i++) coinItems.push({ x: W + 40 + i * 44, y: startY - (arc ? Math.sin((i / (count - 1)) * Math.PI) * 52 : 0), r: 13, bob: i * 0.5 }); }
+    function spawnPowerup() { const list = ['shield', 'magnet', 'double']; powerups.push({ kind: list[Math.floor(Math.random() * list.length)], x: W + 50, y: groundY - 88 - Math.random() * 60, r: 19, phase: 0 }); }
+    function rectOverlap(a, b, pad = 7) { return a.x + pad < b.x + b.w - pad && a.x + a.w - pad > b.x + pad && a.y + pad < b.y + b.h - pad && a.y + a.h - pad > b.y + pad; }
+    function update(dt) {
+        if (gameState === 'paused') return; const lvl = getCurrentLevel(), scrollSpd = gameState === 'playing' ? speed : 140; gridOffset = (gridOffset + scrollSpd * dt) % 60; if (beatPulse > 0) beatPulse = Math.max(0, beatPulse - dt * 4.5);
+        stars.forEach(s => { s.x -= s.speed * dt * (gameState === 'playing' ? 1.5 : 0.6); if (s.x < 0) { s.x = W; s.y = Math.random() * (groundY - 30); } });
+        buildingsFar.forEach(b => { b.x -= scrollSpd * 0.22 * dt; if (b.x + b.w < 0) b.x = Math.max(W, ...buildingsFar.map(x => x.x + x.w)) + 14; });
+        buildingsNear.forEach(b => { b.x -= scrollSpd * 0.48 * dt; if (b.x + b.w < 0) b.x = Math.max(W, ...buildingsNear.map(x => x.x + x.w)) + 28; });
+        for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
+        if (screenShake > 0) screenShake = Math.max(0, screenShake - 55 * dt); if (hitstop > 0) { hitstop--; return; } if (gameState !== 'playing') return;
+        distance += speed * dt; speed = Math.min(lvl.maxSpeed, lvl.baseSpeed + distance * 0.018); score += dt * (speed * 0.036); scoreDisplay.textContent = Math.floor(score);
+        if (lvl.goalDist !== Infinity && distance >= lvl.goalDist) { finishGame(true); return; }
+        if (player.shieldTime > 0) player.shieldTime = Math.max(0, player.shieldTime - dt); if (player.magnetTime > 0) player.magnetTime = Math.max(0, player.magnetTime - dt); if (player.doubleTime > 0) player.doubleTime = Math.max(0, player.doubleTime - dt); updatePowerupHUD();
+        player.vy += player.gravity * dt; player.y += player.vy * dt;
+        if (player.y >= groundY - player.h) { player.y = groundY - player.h; player.vy = 0; player.grounded = true; player.jumpsLeft = 2; player.rotation = 0; } else player.rotation += dt * 7.8;
+        const trailDef = TRAILS.find(t => t.id === save.equippedTrail) || TRAILS[0];
+        player.trail.push({ x: player.x + 8, y: player.y + player.h / 2, life: 0.28, color: trailDef.colors[Math.floor(Math.random() * trailDef.colors.length)] });
+        for (let i = player.trail.length - 1; i >= 0; i--) { player.trail[i].x -= speed * dt * 0.65; player.trail[i].life -= dt; if (player.trail[i].life <= 0) player.trail.splice(i, 1); }
+        obstacleTimer -= dt; if (obstacleTimer <= 0 && (lvl.goalDist === Infinity || lvl.goalDist - distance > 550)) { spawnObstacle(); obstacleTimer = Math.max(0.65, lvl.obstacleRate - (speed - lvl.baseSpeed) * 0.001) + Math.random() * 0.4; }
+        coinTimer -= dt; if (coinTimer <= 0) { spawnCoins(); coinTimer = 1.5 + Math.random() * 1.1; }
+        powerupTimer -= dt; if (powerupTimer <= 0) { spawnPowerup(); powerupTimer = 9.5 + Math.random() * 5.5; }
+        for (let i = pads.length - 1; i >= 0; i--) { const pd = pads[i]; pd.x -= speed * dt; if (rectOverlap(player, pd, 2)) { player.vy = player.jumpForce * 1.32; player.grounded = false; player.jumpsLeft = 1; moveMood = (moveMood + 2) % 4; playSFX('pad'); spawnParticles(pd.x + pd.w / 2, pd.y, '#ffe600', 14, 1.1); pads.splice(i, 1); continue; } if (pd.x < -60) pads.splice(i, 1); }
+        const px = player.x + player.w / 2, py = player.y + player.h / 2;
+        for (let i = rings.length - 1; i >= 0; i--) { const rg = rings[i]; rg.x -= speed * dt; if (!rg.used && Math.hypot(px - rg.x, py - rg.y) < rg.r + 24) { rg.used = true; player.vy = player.jumpForce * 1.08; player.jumpsLeft = 1; hitstop = 2; playSFX('pad'); spawnParticles(rg.x, rg.y, lvl.accent, 12, 0.9); } if (rg.x < -70) rings.splice(i, 1); }
+        for (let i = obstacles.length - 1; i >= 0; i--) { const o = obstacles[i]; o.x -= speed * dt; if (o.x + o.w < -40) { obstacles.splice(i, 1); continue; } if (rectOverlap(player, o, 7)) { if (player.shieldTime > 0) { player.shieldTime = 0; playSFX('shieldBreak'); screenShake = 10; hitstop = 3; spawnParticles(o.x + o.w / 2, o.y + o.h / 2, lvl.accent, 22, 1.2); obstacles.splice(i, 1); } else { spawnParticles(px, py, lvl.obstacle, 35, 1.5); finishGame(false); return; } } }
+        for (let i = coinItems.length - 1; i >= 0; i--) { const c = coinItems[i]; c.x -= speed * dt; c.bob += dt * 6; if (player.magnetTime > 0) { const dx = px - c.x, dy = py - c.y, d = Math.hypot(dx, dy); if (d < 270) { c.x += (dx / d) * 700 * dt; c.y += (dy / d) * 700 * dt; } } if (Math.hypot(px - c.x, py - c.y) < c.r + 28) { const amt = player.doubleTime > 0 ? 2 : 1; runCoins += amt; score += 15 * amt; coinsDisplay.textContent = runCoins; playSFX('coin'); spawnParticles(c.x, c.y, '#ffd700', 8, 0.7); coinItems.splice(i, 1); continue; } if (c.x < -30) coinItems.splice(i, 1); }
+        for (let i = powerups.length - 1; i >= 0; i--) { const p = powerups[i]; p.x -= speed * dt; p.phase += dt * 5; if (Math.hypot(px - p.x, py - p.y) < p.r + 30) { if (p.kind === 'shield') player.shieldTime = 7; else if (p.kind === 'magnet') player.magnetTime = 8; else player.doubleTime = 9; playSFX('powerup'); spawnParticles(p.x, p.y, lvl.accent, 18, 1.1); powerups.splice(i, 1); continue; } if (p.x < -40) powerups.splice(i, 1); }
+    }
+    function drawPlayerShape(skin) { const g = ctx.createLinearGradient(-player.w / 2, -player.h / 2, player.w / 2, player.h / 2); g.addColorStop(0, skin.color1); g.addColorStop(1, skin.color2); ctx.fillStyle = g; ctx.shadowColor = skin.color1; ctx.shadowBlur = 20 + beatPulse * 10; if (skin.id === 'triangle') { ctx.beginPath(); ctx.moveTo(player.w / 2, 0); ctx.lineTo(-player.w / 2, -player.h / 2); ctx.lineTo(-player.w / 2, player.h / 2); ctx.closePath(); ctx.fill(); } else if (skin.id === 'star') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const rad = i % 2 === 0 ? 24 : 11, a = (i * Math.PI) / 5 - Math.PI / 2; ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); } ctx.closePath(); ctx.fill(); } else if (skin.id === 'ship') { ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-20, -18); ctx.lineTo(-10, 0); ctx.lineTo(-20, 18); ctx.closePath(); ctx.fill(); } else if (skin.id === 'hex') { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23); } ctx.closePath(); ctx.fill(); } else { ctx.beginPath(); ctx.roundRect(-player.w / 2, -player.h / 2, player.w, player.h, 11); ctx.fill(); } ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(2, -9, 12, 9, 3); ctx.fill(); }
+    function render() {
+        const lvl = getCurrentLevel(); ctx.save(); if (screenShake > 0) ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY); skyGrad.addColorStop(0, lvl.skyTop); skyGrad.addColorStop(0.55, lvl.skyMid); skyGrad.addColorStop(1, lvl.skyBot); ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, W, groundY);
+        stars.forEach(s => { ctx.fillStyle = `rgba(255,255,255,${s.alpha})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); });
+        const sunR = Math.min(W, H) * 0.15 + beatPulse * 14, sunG = ctx.createLinearGradient(0, groundY - sunR, 0, groundY); sunG.addColorStop(0, lvl.accent); sunG.addColorStop(1, 'transparent'); ctx.fillStyle = sunG; ctx.globalAlpha = 0.45 + beatPulse * 0.25; ctx.beginPath(); ctx.arc(W * 0.5, groundY - 12, sunR, Math.PI, 0); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; buildingsFar.forEach(b => ctx.fillRect(b.x, groundY - b.h, b.w, b.h));
+        buildingsNear.forEach(b => { ctx.fillStyle = 'rgba(8,10,22,0.85)'; ctx.fillRect(b.x, groundY - b.h, b.w, b.h); ctx.strokeStyle = lvl.accent + '33'; ctx.lineWidth = 1.5; ctx.strokeRect(b.x, groundY - b.h, b.w, b.h); });
+        const fGrad = ctx.createLinearGradient(0, groundY, 0, H); fGrad.addColorStop(0, lvl.groundTop); fGrad.addColorStop(1, lvl.groundBot); ctx.fillStyle = fGrad; ctx.fillRect(0, groundY, W, H - groundY);
+        ctx.strokeStyle = lvl.accent + '44'; ctx.lineWidth = 1.5; for (let x = -gridOffset; x < W + 60; x += 60) { ctx.beginPath(); ctx.moveTo(x, groundY); ctx.lineTo(x - 95, H); ctx.stroke(); } for (let y = groundY + 24; y < H; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+        ctx.shadowColor = lvl.accent; ctx.shadowBlur = 16 + beatPulse * 10; ctx.strokeStyle = lvl.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke(); ctx.shadowBlur = 0;
+        if (gameState === 'playing' && lvl.goalDist !== Infinity) { const portalX = player.x + (lvl.goalDist - distance); if (portalX < W + 120) { ctx.save(); ctx.fillStyle = lvl.accent + '38'; ctx.fillRect(portalX, groundY - 210, 36, 210); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.strokeRect(portalX, groundY - 210, 36, 210); ctx.restore(); } }
+        player.trail.forEach(t => { ctx.fillStyle = t.color; ctx.globalAlpha = Math.max(0, t.life * 2.4); ctx.beginPath(); ctx.arc(t.x, t.y, 11 * t.life * 2.5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+        pads.forEach(pd => { ctx.save(); ctx.fillStyle = '#ffe600'; ctx.shadowColor = '#ffe600'; ctx.shadowBlur = 14; ctx.fillRect(pd.x, pd.y, pd.w, pd.h); ctx.restore(); });
+        rings.forEach(rg => { ctx.save(); ctx.strokeStyle = rg.used ? 'rgba(255,255,255,0.22)' : lvl.accent; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); });
+        coinItems.forEach(c => { const cy = c.y + Math.sin(c.bob) * 4; ctx.save(); ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 12; ctx.fillStyle = '#ffd000'; ctx.beginPath(); ctx.arc(c.x, cy, c.r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff9c4'; ctx.beginPath(); ctx.arc(c.x, cy, c.r * 0.45, 0, Math.PI * 2); ctx.fill(); ctx.restore(); });
+        powerups.forEach(p => { const py = p.y + Math.sin(p.phase) * 6; ctx.save(); ctx.strokeStyle = p.kind === 'shield' ? '#00f0ff' : p.kind === 'magnet' ? '#e879f9' : '#fbbf24'; ctx.lineWidth = 2.5; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 14; ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(p.x, py, p.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.kind === 'shield' ? '🛡️' : p.kind === 'magnet' ? '🧲' : '2×', p.x, py + 1); ctx.restore(); });
+        obstacles.forEach(o => { ctx.save(); ctx.shadowColor = lvl.obstacle; ctx.shadowBlur = 15; ctx.fillStyle = lvl.obstacle; if (o.kind === 'spike') { ctx.beginPath(); ctx.moveTo(o.x + o.w / 2, o.y); ctx.lineTo(o.x + o.w, o.y + o.h); ctx.lineTo(o.x, o.y + o.h); ctx.closePath(); ctx.fill(); } else ctx.fillRect(o.x, o.y, o.w, o.h); ctx.restore(); });
+        const skin = SKINS.find(s => s.id === save.equippedSkin) || SKINS[0]; ctx.save(); ctx.translate(player.x + player.w / 2, player.y + player.h / 2); if (!player.grounded) ctx.rotate(player.rotation); drawPlayerShape(skin); ctx.restore();
+        if (player.shieldTime > 0) { ctx.save(); ctx.strokeStyle = '#00f0ff'; ctx.lineWidth = 3; ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(player.x + player.w / 2, player.y + player.h / 2, 36, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+        particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1; ctx.restore();
+    }
+    function loop(now) { const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016); lastTime = now; update(dt); render(); requestAnimationFrame(loop); }
+    document.getElementById('playQuickBtn').addEventListener('click', () => { initAudio(); playSFX('click'); startGame(); });
+    document.getElementById('openLevelsBtn').addEventListener('click', () => { initAudio(); playSFX('click'); renderLevelsMenu(); screens.levels.classList.remove('hidden'); });
+    document.getElementById('openShopBtn').addEventListener('click', () => { initAudio(); playSFX('click'); renderShop(); screens.shop.classList.remove('hidden'); });
+    document.getElementById('openSettingsBtn').addEventListener('click', () => { initAudio(); playSFX('click'); updatePauseAudioLabels(); screens.settings.classList.remove('hidden'); });
+    document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => { playSFX('click'); screens[btn.dataset.close.replace('Screen', '')].classList.add('hidden'); }));
+    document.getElementById('tabSkins').addEventListener('click', () => { currentShopTab = 'skins'; document.getElementById('tabSkins').className = 'flex-1 py-2.5 rounded-xl font-bold text-sm btn-primary text-white'; document.getElementById('tabTrails').className = 'flex-1 py-2.5 rounded-xl font-bold text-sm btn-glass text-white/80'; renderShop(); });
+    document.getElementById('tabTrails').addEventListener('click', () => { currentShopTab = 'trails'; document.getElementById('tabTrails').className = 'flex-1 py-2.5 rounded-xl font-bold text-sm btn-primary text-white'; document.getElementById('tabSkins').className = 'flex-1 py-2.5 rounded-xl font-bold text-sm btn-glass text-white/80'; renderShop(); });
+    document.getElementById('toggleMusic').addEventListener('click', () => { save.musicOn = !save.musicOn; persist(); updatePauseAudioLabels(); });
+    document.getElementById('toggleSfx').addEventListener('click', () => { save.sfxOn = !save.sfxOn; persist(); updatePauseAudioLabels(); });
+    document.getElementById('pauseMusicBtn').addEventListener('click', () => { save.musicOn = !save.musicOn; persist(); updatePauseAudioLabels(); });
+    document.getElementById('pauseSfxBtn').addEventListener('click', () => { save.sfxOn = !save.sfxOn; persist(); updatePauseAudioLabels(); });
+    document.getElementById('resetDataBtn').addEventListener('click', () => { localStorage.removeItem(SAVE_KEY); save = Object.assign({}, defaultSave); persist(); refreshCurrencyUI(); applyThemeCSS(); updatePauseAudioLabels(); screens.settings.classList.add('hidden'); });
+    document.getElementById('pauseBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
+    document.getElementById('resumeBtn').addEventListener('click', togglePause);
+    document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
+    document.getElementById('homeFromPauseBtn').addEventListener('click', () => { stopMusic(); gameState = 'menu'; hud.classList.add('hidden'); Object.values(screens).forEach(s => s.classList.add('hidden')); screens.home.classList.remove('hidden'); refreshCurrencyUI(); });
+    document.getElementById('resultPrimaryBtn').addEventListener('click', () => { if (gameState === 'win' && save.selectedLevel < 3) save.selectedLevel++; persist(); startGame(); });
+    document.getElementById('resultHomeBtn').addEventListener('click', () => { gameState = 'menu'; screens.result.classList.add('hidden'); screens.home.classList.remove('hidden'); refreshCurrencyUI(); });
+    window.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (gameState === 'playing') jump(); } else if (e.code === 'KeyP' || e.code === 'Escape') { if (gameState === 'playing' || gameState === 'paused') togglePause(); } });
+    canvas.addEventListener('pointerdown', e => { if (gameState === 'playing') { e.preventDefault(); jump(); } });
+    window.addEventListener('load', () => { lastTime = performance.now(); requestAnimationFrame(loop); });
+})();
+</script>
+</body>
+</html>
